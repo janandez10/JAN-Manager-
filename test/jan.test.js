@@ -63,7 +63,8 @@ test('decompile → edit → compile round trip', async () => {
   assert.ok(existsSync(join(root, 'lib/arm64-v8a/libx.so')));
   for (const gone of ['res', 'smali', 'classes.dex', 'resources.arsc', 'META-INF']) assert.ok(!existsSync(join(root, gone)), gone);
   assert.ok(existsSync(join(root, '.jan/original.apk')));
-  assert.ok(r.warnings.some((w) => /JADX/.test(w)) || existsSync(join(root, 'java')));
+  assert.ok(!existsSync(join(root, 'java')), 'java is a separate download');
+  assert.deepEqual(r.warnings, []);
 
   // edit: modify, add, delete — then repack the zip like a user would
   writeFileSync(join(root, 'assets/index.html'), '<h1>Ludo EDITED</h1>');
@@ -115,13 +116,15 @@ test('HTTP API: auth, upload → job → download for both directions', async ()
   const H = { authorization: 'Bearer secret' };
   assert.equal((await fetch(base + '/api/info')).status, 401);
   assert.equal((await fetch(base + '/')).status, 200);
-  const poll = async (id) => { for (let i = 0; i < 100; i++) { const j = await (await fetch(`${base}/api/jobs/${id}`, { headers: H })).json(); if (j.status === 'done' || j.status === 'error') return j; await new Promise((r) => setTimeout(r, 100)); } throw new Error('timeout'); };
+  const poll = async (id, java) => { for (let i = 0; i < 100; i++) { const j = await (await fetch(`${base}/api/jobs/${id}`, { headers: H })).json(); if (java ? ['done', 'error'].includes(j.java?.status) : (j.status === 'done' || j.status === 'error')) return j; await new Promise((r) => setTimeout(r, 100)); } throw new Error('timeout'); };
 
   const up = await fetch(base + '/api/decompile?name=My%20Ludo.apk', { method: 'POST', headers: H, body: readFileSync(apk) });
   assert.equal(up.status, 202);
   const job = await poll((await up.json()).id);
   assert.equal(job.status, 'done', job.error);
   assert.equal(job.result.name, 'My_Ludo-project.zip');
+  const withJava = await poll(job.id, true);
+  assert.ok(['error', 'done'].includes(withJava.java.status)); // no JADX in the test environment → error, but it did not block stage 1
   const zipBytes = Buffer.from(await (await fetch(base + job.result.url)).arrayBuffer());
   assert.equal(zipBytes.length, job.result.size);
 
@@ -149,11 +152,15 @@ test('cancel stops a running external process and removes queued jobs', async ()
   assert.ok(Date.now() - t < 5000);
   const { makeJobs } = await import('../src/jobs.js');
   const jobs = makeJobs(tmp());
-  const a = jobs.create('x'), b = jobs.create('x');
-  let release; jobs.start(a, () => new Promise((res) => { release = res; }));
+  const a = jobs.create('x'), a2 = jobs.create('x'), b = jobs.create('x');
+  let release, release2;
+  jobs.start(a, () => new Promise((res) => { release = res; }));
+  jobs.start(a2, () => new Promise((res) => { release2 = res; }));
   jobs.start(b, async () => ({ downloadName: 'x', file: 'x' }));
-  assert.equal(jobs.view(b).queue, 1);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(jobs.view(b).queue, 1); // two fast slots are busy
   jobs.cancel(b.id);
   assert.equal(jobs.view(b).status, 'error');
+  release2({ downloadName: 'a2', file: 'a2' });
   release({ downloadName: 'a', file: 'a' });
 });

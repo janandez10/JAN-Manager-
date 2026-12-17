@@ -5,7 +5,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { makeJobs } from './jobs.js';
 import { makeSigner } from './signing.js';
-import { decompile } from './decompile.js';
+import { decompile, decompileJava } from './decompile.js';
 import { compile } from './compile.js';
 import { have } from './tools.js';
 
@@ -46,9 +46,11 @@ export async function createServer({ token, dataDir, signer }) {
       let m;
       if ((m = /^\/d\/([0-9a-f]{48})\/[^/]+$/.exec(url.pathname)) && req.method === 'GET') {
         const j = jobs.get(m[1]);
-        if (!j?.result) return json(res, 404, { error: 'Expired or not found' });
-        res.writeHead(200, { 'content-type': j.result.file.endsWith('.apk') ? 'application/vnd.android.package-archive' : 'application/zip', 'content-length': statSync(j.result.file).size, 'content-disposition': `attachment; filename="${j.result.downloadName}"`, 'cache-control': 'no-store' });
-        return createReadStream(j.result.file).pipe(res);
+        const want = decodeURIComponent(url.pathname.split('/').pop());
+        const r = [j?.result, j?.java?.result].find((x) => x && x.downloadName === want);
+        if (!r) return json(res, 404, { error: 'Expired or not found' });
+        res.writeHead(200, { 'content-type': r.file.endsWith('.apk') ? 'application/vnd.android.package-archive' : 'application/zip', 'content-length': statSync(r.file).size, 'content-disposition': `attachment; filename="${r.downloadName}"`, 'cache-control': 'no-store' });
+        return createReadStream(r.file).pipe(res);
       }
 
       if (!url.pathname.startsWith('/api/')) return json(res, 404, { error: 'Not found' });
@@ -67,8 +69,12 @@ export async function createServer({ token, dataDir, signer }) {
         const apk = join(job.dir, 'input.apk');
         try { await saveBody(req, apk); } catch (e) { jobs.remove(job.id); return json(res, e.code || 500, { error: e.message }); }
         const includeLibs = url.searchParams.get('libs') === '1' && process.env.JANM_ALLOW_LIBS === '1';
-        const skipJava = url.searchParams.get('nojava') === '1';
-        jobs.start(job, async (j) => { const r = await decompile({ apk, outDir: j.dir, name, signal: j.ac.signal, log: (l) => j.log.push(l), opts: { includeLibs, skipJava } }); return { ...r, size: statSync(r.file).size }; });
+        const wantJava = url.searchParams.get('nojava') !== '1';
+        jobs.start(job, async (j) => {
+          const r = await decompile({ apk, outDir: j.dir, name, signal: j.ac.signal, log: (l) => j.log.push(l) });
+          if (wantJava) jobs.startJava(j, async () => decompileJava({ apk, outDir: j.dir, name, manifest: r.manifest, signal: j.ac.signal, log: (l) => j.log.push(l), opts: { includeLibs } }));
+          return { ...r, manifest: undefined, size: statSync(r.file).size };
+        });
         return json(res, 202, jobs.view(job));
       }
       if (url.pathname === '/api/compile' && req.method === 'POST') {

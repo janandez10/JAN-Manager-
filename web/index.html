@@ -27,8 +27,8 @@ details{color:var(--mute);font-size:13px;margin-top:8px}details summary{cursor:p
 <h1><span class="logo">J</span> JAN Manager</h1><p class="sub" id="tools">Decompile and rebuild Android APKs</p><p class="sub"><a href="#" id="clear" style="color:var(--ac)">Server stuck? Clear all running jobs</a></p>
 
 <div class="card"><h2>1 · Decompile an APK</h2>
-<p>Pick an APK. You get a zip with the app's original files: manifest, Java source and assets — no <code>res</code> or <code>smali</code> folders.</p>
-<label class="chk"><input type="checkbox" id="nojava"> Skip Java (fast — manifest and files only; use for big apps)</label>
+<p>Pick an APK. In seconds you get a zip with the manifest and the app's original files (assets, libs…) — no <code>res</code> or <code>smali</code>. The Java source follows as a second download when it is ready.</p>
+<label class="chk"><input type="checkbox" id="nojava"> Don't decompile Java at all</label>
 <input type="file" id="f1" accept=".apk,application/vnd.android.package-archive,application/octet-stream" hidden>
 <button class="btn p" id="b1">Choose APK…</button><div id="o1"></div></div>
 
@@ -49,23 +49,33 @@ $('#clear').onclick=async e=>{e.preventDefault();await api('jobs/cancel-all',{me
 
 function upload(file,path,out,btn){
   btn.disabled=true;out.innerHTML='<div class="bar"><i></i></div><div class="log">Uploading…</div><button class="btn cx" style="margin-top:8px;padding:8px">Cancel</button>';
-  let jobId=null,cancelled=false;const cx=out.querySelector('.cx');
-  const bar=out.querySelector('i'),log=out.querySelector('.log');
-  const xhr=new XMLHttpRequest();cx.onclick=()=>{cancelled=true;if(jobId)api('jobs/'+jobId,{method:'DELETE'});else xhr.abort();out.innerHTML='<div class="res err">Cancelled</div>';btn.disabled=false};xhr.open('POST','/api/'+path);xhr.setRequestHeader('authorization','Bearer '+TOKEN);xhr.setRequestHeader('content-type','application/octet-stream');
+  const bar=out.querySelector('i'),log=out.querySelector('.log'),cx=out.querySelector('.cx');
+  let jobId=null,cancelled=false;
+  const xhr=new XMLHttpRequest();
+  cx.onclick=()=>{cancelled=true;if(jobId)api('jobs/'+jobId,{method:'DELETE'});else xhr.abort();out.innerHTML='<div class="res err">Cancelled</div>';btn.disabled=false};
+  xhr.open('POST','/api/'+path);xhr.setRequestHeader('authorization','Bearer '+TOKEN);xhr.setRequestHeader('content-type','application/octet-stream');
   xhr.upload.onprogress=e=>{if(e.lengthComputable){bar.style.width=(e.loaded/e.total*60)+'%';log.textContent=`Uploading ${(e.loaded/1048576).toFixed(1)} / ${(e.total/1048576).toFixed(1)} MB`}};
-  xhr.onerror=()=>{btn.disabled=false;out.innerHTML='<div class="res err">Network error — is the server awake? Try again.</div>'};
+  xhr.onerror=()=>{if(cancelled)return;btn.disabled=false;out.innerHTML='<div class="res err">Network error — is the server awake? Try again.</div>'};
+  const dl=(r,label)=>`<a class="btn p dl" href="${r.url}" download="${esc(r.name)}">${label||'Download'} ${esc(r.name)} <small>(${(r.size/1048576).toFixed(2)} MB)</small></a>`;
+  function show(s){
+    const r=s.result,ch=r.changes,jv=s.java;
+    let h=`<div class="res"><b>✓ Ready</b>`+
+      (ch?`<div class="chg">${ch.modified.length} modified · ${ch.added.length} added · ${ch.deleted.length} deleted</div>`:(r.stats?`<div class="chg">${r.stats.files} original files + manifest</div>`:''))+
+      (r.warnings||[]).map(w=>`<div class="warn">⚠ ${esc(w)}</div>`).join('')+dl(r);
+    if(jv){
+      if(jv.status==='done')h+=`<div class="chg" style="margin-top:12px">Java source is ready${jv.result.stats?` (${jv.result.stats.java} files)`:''}</div>`+(jv.result.warnings||[]).map(w=>`<div class="warn">⚠ ${esc(w)}</div>`).join('')+dl(jv.result,'Download Java:');
+      else if(jv.status==='error')h+=`<div class="warn" style="margin-top:12px">Java: ${esc(jv.error)}</div>`;
+      else h+=`<div class="chg" style="margin-top:12px">☕ Java source is being decompiled in the background${jv.queue?` (waiting, ${jv.queue} ahead)`:''} — you can download the project now.</div>`;
+    }
+    out.innerHTML=h+'</div>'}
   xhr.onload=async()=>{let j={};try{j=JSON.parse(xhr.responseText)}catch{}
     if(xhr.status!==202){btn.disabled=false;out.innerHTML=`<div class="res err">${esc(j.error||'Upload failed ('+xhr.status+')')}</div>`;return}
     jobId=j.id;bar.style.width='65%';let p=65;
     while(!cancelled){const r=await api('jobs/'+j.id);const s=await r.json();if(!r.ok){out.innerHTML='<div class="res err">Job expired</div>';break}
-      log.textContent=(s.queue?`Waiting in queue (${s.queue})…\n`:'')+s.log.join('\n');p=Math.min(97,p+2);bar.style.width=p+'%';
-      if(s.status==='error'){if(cancelled)break;out.innerHTML=`<div class="res err"><b>Failed</b><div class="log">${esc(s.error)}</div></div>`;break}
-      if(s.status==='done'){bar.style.width='100%';const r2=s.result,ch=r2.changes;
-        out.innerHTML=`<div class="res"><b>✓ ${esc(r2.name)}</b> <small>(${(r2.size/1048576).toFixed(2)} MB)</small>`+
-        (ch?`<div class="chg">${ch.modified.length} modified · ${ch.added.length} added · ${ch.deleted.length} deleted</div>`:(r2.stats?`<div class="chg">${r2.stats.files} files${r2.stats.java?` · ${r2.stats.java} Java files`:''}</div>`:''))+
-        (r2.warnings||[]).map(w=>`<div class="warn">⚠ ${esc(w)}</div>`).join('')+
-        `<a class="btn p dl" href="${r2.url}" download="${esc(r2.name)}">Download ${esc(r2.name)}</a></div>`;break}
-      await new Promise(r=>setTimeout(r,1500))}
+      if(s.status==='error'){if(!cancelled)out.innerHTML=`<div class="res err"><b>Failed</b><div class="log">${esc(s.error)}</div></div>`;break}
+      if(s.status==='done'){btn.disabled=false;show(s);if(!s.java||['done','error'].includes(s.java.status))break;await new Promise(r=>setTimeout(r,3000));continue}
+      log.textContent=(s.queue?`Waiting in queue (${s.queue})…\n`:'')+s.log.join('\n');p=Math.min(97,p+3);bar.style.width=p+'%';
+      await new Promise(r=>setTimeout(r,1000))}
     if(!cancelled)btn.disabled=false};
   xhr.send(file)}
 $('#b1').onclick=()=>$('#f1').click();$('#b2').onclick=()=>$('#f2').click();
