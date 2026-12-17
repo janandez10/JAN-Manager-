@@ -42,7 +42,7 @@ export function appPrefixes(manifestXml) {
  *   assets/, lib/, …      the original files, byte-for-byte
  *   .jan/                 original.apk + hashes, used by compile
  */
-export async function decompile({ apk, outDir, name, log = () => {}, opts = {} }) {
+export async function decompile({ apk, outDir, name, log = () => {}, opts = {}, signal }) {
   const names = await listApk(apk);
   if (!names.includes('AndroidManifest.xml')) throw new Error('No AndroidManifest.xml — this is not an Android app');
   const root = join(outDir, name);
@@ -72,8 +72,9 @@ export async function decompile({ apk, outDir, name, log = () => {}, opts = {} }
     log('Decompiling code to Java (this can take a minute)…');
     const tmp = join(outDir, name + '.jadx');
     rmSync(tmp, { recursive: true, force: true });
-    const r = await run(opts.jadxBin || 'jadx', ['--no-res', '--threads-count', '1', '-d', tmp, apk], { timeoutMs: 420000, env: { JAVA_OPTS: process.env.JAVA_OPTS || '-Xmx256m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m' } });
+    const r = await run(opts.jadxBin || 'jadx', ['--no-res', '--threads-count', '1', '-d', tmp, apk], { signal, timeoutMs: 420000, env: { JAVA_OPTS: process.env.JAVA_OPTS || '-Xmx256m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m' } });
     if (/OutOfMemoryError|GC overhead/.test(r.out) || r.code === 137 || r.code === -2) warnings.push(r.code === -2 ? 'Java decompiling took too long and was stopped; the files and manifest are still included.' : 'This app is too big for the server memory, so Java decompiling stopped early. Manifest and files are still included. A bigger server would decompile it fully.');
+    if (signal?.aborted) throw new Error('Cancelled');
     const src = join(tmp, 'sources');
     if (!existsSync(src)) warnings.push(`JADX produced no Java source (${r.out.split('\n').slice(-3).join(' ').slice(0, 200)})`);
     else {

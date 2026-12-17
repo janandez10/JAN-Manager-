@@ -68,7 +68,7 @@ export async function createServer({ token, dataDir, signer }) {
         try { await saveBody(req, apk); } catch (e) { jobs.remove(job.id); return json(res, e.code || 500, { error: e.message }); }
         const includeLibs = url.searchParams.get('libs') === '1' && process.env.JANM_ALLOW_LIBS === '1';
         const skipJava = url.searchParams.get('nojava') === '1';
-        jobs.start(job, async (j) => { const r = await decompile({ apk, outDir: j.dir, name, log: (l) => j.log.push(l), opts: { includeLibs, skipJava } }); return { ...r, size: statSync(r.file).size }; });
+        jobs.start(job, async (j) => { const r = await decompile({ apk, outDir: j.dir, name, signal: j.ac.signal, log: (l) => j.log.push(l), opts: { includeLibs, skipJava } }); return { ...r, size: statSync(r.file).size }; });
         return json(res, 202, jobs.view(job));
       }
       if (url.pathname === '/api/compile' && req.method === 'POST') {
@@ -77,6 +77,8 @@ export async function createServer({ token, dataDir, signer }) {
         jobs.start(job, async (j) => { const r = await compile({ zip, workDir: j.dir, signer, log: (l) => j.log.push(l) }); return { ...r, size: statSync(r.file).size }; });
         return json(res, 202, jobs.view(job));
       }
+      if (url.pathname === '/api/jobs/cancel-all' && req.method === 'POST') { jobs.cancelAll(); return json(res, 200, { ok: true }); }
+      if ((m = /^\/api\/jobs\/([0-9a-f]{48})$/.exec(url.pathname)) && req.method === 'DELETE') return json(res, jobs.cancel(m[1]) ? 200 : 404, { ok: true });
       if ((m = /^\/api\/jobs\/([0-9a-f]{48})$/.exec(url.pathname)) && req.method === 'GET') {
         const j = jobs.get(m[1]); return j ? json(res, 200, jobs.view(j)) : json(res, 404, { error: 'Expired or not found' });
       }

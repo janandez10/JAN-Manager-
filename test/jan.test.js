@@ -137,3 +137,23 @@ test('HTTP API: auth, upload → job → download for both directions', async ()
   assert.equal((await fetch(base + '/d/' + '0'.repeat(48) + '/x.zip')).status, 404);
   server.close(); server.closeAllConnections(); server.jobs.remove(job.id);
 });
+
+test('cancel stops a running external process and removes queued jobs', async () => {
+  const { run } = await import('../src/tools.js');
+  const ac = new AbortController();
+  const t = Date.now();
+  const p = run('sleep', ['30'], { signal: ac.signal });
+  setTimeout(() => ac.abort(), 150);
+  const r = await p;
+  assert.equal(r.code, -3);
+  assert.ok(Date.now() - t < 5000);
+  const { makeJobs } = await import('../src/jobs.js');
+  const jobs = makeJobs(tmp());
+  const a = jobs.create('x'), b = jobs.create('x');
+  let release; jobs.start(a, () => new Promise((res) => { release = res; }));
+  jobs.start(b, async () => ({ downloadName: 'x', file: 'x' }));
+  assert.equal(jobs.view(b).queue, 1);
+  jobs.cancel(b.id);
+  assert.equal(jobs.view(b).status, 'error');
+  release({ downloadName: 'a', file: 'a' });
+});

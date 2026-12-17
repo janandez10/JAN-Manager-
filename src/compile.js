@@ -9,7 +9,7 @@ import { sha, walk } from './decompile.js';
  * (assets/, lib/, kotlin/, …): modified, added and deleted. Then removes the old signature,
  * zip-aligns and signs. Manifest/Java edits are detected and reported, not compiled (yet).
  */
-export async function compile({ zip, workDir, signer, log = () => {} }) {
+export async function compile({ zip, workDir, signer, log = () => {}, signal }) {
   const list = await run('unzip', ['-Z1', zip]);
   if (list.code !== 0) throw new Error('This is not a valid zip file');
   safeEntryNames(list.out.split('\n').map((s) => s.trim()).filter(Boolean));
