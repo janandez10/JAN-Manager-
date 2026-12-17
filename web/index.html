@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JAN Manager</title>
+<style>
+:root{--bg:#0e1116;--panel:#161b22;--ink:#e6edf3;--mute:#8b949e;--line:#2a313c;--ac:#f59e0b;--ac2:#3a2a08;--ok:#3fb950;--bad:#f85149}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+.wrap{max-width:640px;margin:0 auto;padding:18px 16px 60px}
+h1{display:flex;align-items:center;gap:10px;font-size:22px;margin:6px 0 2px}.logo{width:36px;height:36px;border-radius:10px;background:var(--ac);color:#111;display:grid;place-items:center;font-weight:900}
+.sub{color:var(--mute);margin:0 0 18px;font-size:13px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+.card h2{margin:0 0 4px;font-size:17px}.card p{margin:.2em 0 12px;color:var(--mute);font-size:13px}
+.btn{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:13px;border-radius:12px;font:inherit;font-weight:600;cursor:pointer}
+.btn.p{background:var(--ac);border-color:var(--ac);color:#111}.btn:disabled{opacity:.5}
+label.chk{display:flex;gap:8px;align-items:center;color:var(--mute);font-size:13px;margin:0 0 10px}
+.bar{height:8px;border-radius:6px;background:var(--line);overflow:hidden;margin:12px 0 6px}.bar i{display:block;height:100%;width:0;background:var(--ac);transition:width .2s}
+.log{font:12px/1.5 ui-monospace,Menlo,monospace;color:var(--mute);white-space:pre-wrap;max-height:130px;overflow:auto;margin:6px 0}
+.res{margin-top:10px;padding:12px;border:1px solid var(--ok);border-radius:12px}.res.err{border-color:var(--bad)}
+.warn{color:var(--ac);font-size:13px;margin:6px 0 0}.chg{font-size:12px;color:var(--mute);margin:6px 0;word-break:break-all}
+a.dl{display:block;text-align:center;text-decoration:none;margin-top:10px}
+#login{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:9}#login div{background:var(--panel);border:1px solid var(--line);padding:24px;border-radius:16px;width:92%;max-width:340px;text-align:center}
+#login input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin:12px 0;font:inherit}
+details{color:var(--mute);font-size:13px;margin-top:8px}details summary{cursor:pointer}
+</style></head><body>
+<div id="login"><div><div class="logo" style="margin:0 auto 8px">J</div><h2 style="margin:.2em">JAN Manager</h2><small style="color:var(--mute)">by Jan Tech</small>
+<input id="tok" type="password" placeholder="Access token" autocomplete="current-password"><button class="btn p" id="go">Enter</button><p id="lerr" style="color:var(--bad);font-size:13px"></p></div></div>
+<div class="wrap">
+<h1><span class="logo">J</span> JAN Manager</h1><p class="sub" id="tools">Decompile and rebuild Android APKs</p>
+
+<div class="card"><h2>1 · Decompile an APK</h2>
+<p>Pick an APK. You get a zip with the app's original files: manifest, Java source and assets — no <code>res</code> or <code>smali</code> folders.</p>
+<label class="chk"><input type="checkbox" id="libs"> Include library code (androidx, kotlin…) in java/</label>
+<input type="file" id="f1" accept=".apk,application/vnd.android.package-archive,application/octet-stream" hidden>
+<button class="btn p" id="b1">Choose APK…</button><div id="o1"></div></div>
+
+<div class="card"><h2>2 · Compile back to an APK</h2>
+<p>Pick the project zip (after editing its files). You get a rebuilt, signed APK.</p>
+<input type="file" id="f2" accept=".zip,application/zip,application/octet-stream" hidden>
+<button class="btn p" id="b2">Choose project zip…</button><div id="o2"></div>
+<details><summary>What gets rebuilt?</summary><p>Changes to <b>assets/</b>, <b>lib/</b> and other original files are applied (modified, added, deleted). Edits to <b>AndroidManifest.xml</b> and <b>java/</b> are detected and reported but not compiled yet. Keep the <b>.jan</b> folder. The rebuilt APK is signed with JAN Manager's key, so uninstall the original app first if Android refuses to update it.</p></details></div>
+</div>
+<script>
+const $=s=>document.querySelector(s);let TOKEN=localStorage.getItem('janm_token')||'';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function api(p,o={}){const r=await fetch('/api/'+p,{...o,headers:{authorization:'Bearer '+TOKEN,...(o.headers||{})}});if(r.status===401){localStorage.removeItem('janm_token');$('#login').style.display='grid'}return r}
+async function login(){TOKEN=$('#tok').value||TOKEN;const r=await api('info');if(!r.ok){$('#lerr').textContent=r.status===429?'Too many attempts — wait 10 minutes':'Wrong token';return}
+const i=await r.json();localStorage.setItem('janm_token',TOKEN);$('#login').style.display='none';
+const t=i.tools;$('#tools').textContent=`Max file ${i.maxMb} MB · Java decompiler ${t.jadx?'ready':'missing'} · signer ${t.apksigner?'ready':'missing'}`}
+$('#go').onclick=login;$('#tok').onkeydown=e=>e.key==='Enter'&&login();if(TOKEN)login();
+
+function upload(file,path,out,btn){
+  btn.disabled=true;out.innerHTML='<div class="bar"><i></i></div><div class="log">Uploading…</div>';
+  const bar=out.querySelector('i'),log=out.querySelector('.log');
+  const xhr=new XMLHttpRequest();xhr.open('POST','/api/'+path);xhr.setRequestHeader('authorization','Bearer '+TOKEN);xhr.setRequestHeader('content-type','application/octet-stream');
+  xhr.upload.onprogress=e=>{if(e.lengthComputable){bar.style.width=(e.loaded/e.total*60)+'%';log.textContent=`Uploading ${(e.loaded/1048576).toFixed(1)} / ${(e.total/1048576).toFixed(1)} MB`}};
+  xhr.onerror=()=>{btn.disabled=false;out.innerHTML='<div class="res err">Network error — is the server awake? Try again.</div>'};
+  xhr.onload=async()=>{let j={};try{j=JSON.parse(xhr.responseText)}catch{}
+    if(xhr.status!==202){btn.disabled=false;out.innerHTML=`<div class="res err">${esc(j.error||'Upload failed ('+xhr.status+')')}</div>`;return}
+    bar.style.width='65%';let p=65;
+    while(true){const r=await api('jobs/'+j.id);const s=await r.json();if(!r.ok){out.innerHTML='<div class="res err">Job expired</div>';break}
+      log.textContent=(s.queue?`Waiting in queue (${s.queue})…\n`:'')+s.log.join('\n');p=Math.min(97,p+2);bar.style.width=p+'%';
+      if(s.status==='error'){out.innerHTML=`<div class="res err"><b>Failed</b><div class="log">${esc(s.error)}</div></div>`;break}
+      if(s.status==='done'){bar.style.width='100%';const r2=s.result,ch=r2.changes;
+        out.innerHTML=`<div class="res"><b>✓ ${esc(r2.name)}</b> <small>(${(r2.size/1048576).toFixed(2)} MB)</small>`+
+        (ch?`<div class="chg">${ch.modified.length} modified · ${ch.added.length} added · ${ch.deleted.length} deleted</div>`:(r2.stats?`<div class="chg">${r2.stats.files} files${r2.stats.java?` · ${r2.stats.java} Java files`:''}</div>`:''))+
+        (r2.warnings||[]).map(w=>`<div class="warn">⚠ ${esc(w)}</div>`).join('')+
+        `<a class="btn p dl" href="${r2.url}" download="${esc(r2.name)}">Download ${esc(r2.name)}</a></div>`;break}
+      await new Promise(r=>setTimeout(r,1500))}
+    btn.disabled=false};
+  xhr.send(file)}
+$('#b1').onclick=()=>$('#f1').click();$('#b2').onclick=()=>$('#f2').click();
+$('#f1').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)upload(f,'decompile?name='+encodeURIComponent(f.name)+($('#libs').checked?'&libs=1':''),$('#o1'),$('#b1'))};
+$('#f2').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)upload(f,'compile',$('#o2'),$('#b2'))};
+</script></body></html>

@@ -1,0 +1,33 @@
+plugins { id 'com.android.application' }
+
+// The JAN Manager server the app opens. CI passes SERVER_URL (repository variable); change it here if you host elsewhere.
+def serverUrl = (System.getenv('SERVER_URL') ?: findProperty('SERVER_URL') ?: 'https://jan-manager.onrender.com').toString().trim()
+def runNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+def appVersionCode = (System.getenv('APP_VERSION_CODE') ?: "${100 + runNumber}").toInteger()
+def appVersionName = System.getenv('APP_VERSION_NAME') ?: "1.0.${runNumber}"
+
+def ksFile = System.getenv('ANDROID_KEYSTORE_FILE') ?: "${rootDir}/keystore/janmanager.jks"
+def ksPass = System.getenv('ANDROID_KEYSTORE_PASSWORD') ?: 'janmanager-jantech'
+def ksAlias = System.getenv('ANDROID_KEY_ALIAS') ?: 'janmanager'
+def keyPass = System.getenv('ANDROID_KEY_PASSWORD') ?: ksPass
+
+android {
+    namespace 'com.jantech.janmanager'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.jantech.janmanager'
+        minSdk 26
+        targetSdk 35
+        versionCode appVersionCode
+        versionName appVersionName
+        buildConfigField 'String', 'SERVER_URL', "\"${serverUrl}\""
+    }
+    signingConfigs {
+        release { storeFile file(ksFile); storePassword ksPass; keyAlias ksAlias; keyPassword keyPass }
+    }
+    buildTypes {
+        release { minifyEnabled false; signingConfig signingConfigs.release }
+    }
+    buildFeatures { buildConfig true }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

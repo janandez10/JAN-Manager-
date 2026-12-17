@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="jan_bg">#0e1116</color>
+    <color name="ic_launcher_background">#f59e0b</color>
+    <style name="Theme.Jan" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/jan_bg</item>
+        <item name="android:statusBarColor">@color/jan_bg</item>
+        <item name="android:navigationBarColor">@color/jan_bg</item>
+        <item name="android:colorAccent">#f59e0b</item>
+    </style>
+</resources>

@@ -1,0 +1,10 @@
+{
+  "name": "jan-manager",
+  "version": "1.0.0",
+  "description": "JAN Manager — decompile APKs into their original files and rebuild them. Android app + cloud server by Jan Tech.",
+  "type": "module",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node src/server.js", "test": "node --test \"test/*.test.js\"" }
+}
