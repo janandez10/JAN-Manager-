@@ -11,5 +11,5 @@ WORKDIR /app
 COPY package.json ./
 COPY src ./src
 COPY web ./web
-ENV HOST=0.0.0.0 TRUST_PROXY=true JANM_DATA=/tmp/janm JAVA_OPTS="-Xmx400m"
+ENV HOST=0.0.0.0 TRUST_PROXY=true JANM_DATA=/tmp/janm JAVA_OPTS="-Xmx256m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m"
 CMD ["node", "src/server.js"]

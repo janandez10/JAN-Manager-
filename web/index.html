@@ -28,7 +28,7 @@ details{color:var(--mute);font-size:13px;margin-top:8px}details summary{cursor:p
 
 <div class="card"><h2>1 · Decompile an APK</h2>
 <p>Pick an APK. You get a zip with the app's original files: manifest, Java source and assets — no <code>res</code> or <code>smali</code> folders.</p>
-<label class="chk"><input type="checkbox" id="libs"> Include library code (androidx, kotlin…) in java/</label>
+<label class="chk"><input type="checkbox" id="nojava"> Skip Java (fast — manifest and files only; use for big apps)</label>
 <input type="file" id="f1" accept=".apk,application/vnd.android.package-archive,application/octet-stream" hidden>
 <button class="btn p" id="b1">Choose APK…</button><div id="o1"></div></div>
 
@@ -68,6 +68,6 @@ function upload(file,path,out,btn){
     btn.disabled=false};
   xhr.send(file)}
 $('#b1').onclick=()=>$('#f1').click();$('#b2').onclick=()=>$('#f2').click();
-$('#f1').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)upload(f,'decompile?name='+encodeURIComponent(f.name)+($('#libs').checked?'&libs=1':''),$('#o1'),$('#b1'))};
+$('#f1').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)upload(f,'decompile?name='+encodeURIComponent(f.name)+($('#nojava').checked?'&nojava=1':''),$('#o1'),$('#b1'))};
 $('#f2').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)upload(f,'compile',$('#o2'),$('#b2'))};
 </script></body></html>

@@ -67,11 +67,13 @@ export async function decompile({ apk, outDir, name, log = () => {}, opts = {} }
     meta.files[f] = sha(readFileSync(join(root, f)));
   }
 
-  if (have('jadx') || opts.jadxBin) {
+  if (opts.skipJava) { log('Skipping Java as requested'); warnings.push('Java decompiling was skipped as requested.'); }
+  else if (have('jadx') || opts.jadxBin) {
     log('Decompiling code to Java (this can take a minute)…');
     const tmp = join(outDir, name + '.jadx');
     rmSync(tmp, { recursive: true, force: true });
-    const r = await run(opts.jadxBin || 'jadx', ['--no-res', '--threads-count', '1', '-d', tmp, apk], { timeoutMs: 300000, env: { JAVA_OPTS: process.env.JAVA_OPTS || '-Xmx400m' } });
+    const r = await run(opts.jadxBin || 'jadx', ['--no-res', '--threads-count', '1', '-d', tmp, apk], { timeoutMs: 420000, env: { JAVA_OPTS: process.env.JAVA_OPTS || '-Xmx256m -XX:+UseSerialGC -XX:MaxMetaspaceSize=96m' } });
+    if (/OutOfMemoryError|GC overhead/.test(r.out) || r.code === 137 || r.code === -2) warnings.push(r.code === -2 ? 'Java decompiling took too long and was stopped; the files and manifest are still included.' : 'This app is too big for the server memory, so Java decompiling stopped early. Manifest and files are still included. A bigger server would decompile it fully.');
     const src = join(tmp, 'sources');
     if (!existsSync(src)) warnings.push(`JADX produced no Java source (${r.out.split('\n').slice(-3).join(' ').slice(0, 200)})`);
     else {

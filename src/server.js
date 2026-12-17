@@ -66,8 +66,9 @@ export async function createServer({ token, dataDir, signer }) {
         const job = jobs.create('decompile'); const name = safeName(url.searchParams.get('name'));
         const apk = join(job.dir, 'input.apk');
         try { await saveBody(req, apk); } catch (e) { jobs.remove(job.id); return json(res, e.code || 500, { error: e.message }); }
-        const includeLibs = url.searchParams.get('libs') === '1';
-        jobs.start(job, async (j) => { const r = await decompile({ apk, outDir: j.dir, name, log: (l) => j.log.push(l), opts: { includeLibs } }); return { ...r, size: statSync(r.file).size }; });
+        const includeLibs = url.searchParams.get('libs') === '1' && process.env.JANM_ALLOW_LIBS === '1';
+        const skipJava = url.searchParams.get('nojava') === '1';
+        jobs.start(job, async (j) => { const r = await decompile({ apk, outDir: j.dir, name, log: (l) => j.log.push(l), opts: { includeLibs, skipJava } }); return { ...r, size: statSync(r.file).size }; });
         return json(res, 202, jobs.view(job));
       }
       if (url.pathname === '/api/compile' && req.method === 'POST') {
