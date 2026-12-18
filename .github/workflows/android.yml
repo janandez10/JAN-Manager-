@@ -31,7 +31,15 @@ jobs:
           export APP_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
           [ -z "$SERVER_URL" ] && unset SERVER_URL
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
+          ./gradlew --no-daemon assembleRelease 2>&1 | tee ../build.log; test ${PIPESTATUS[0]} -eq 0
+      - name: Publish failed build log
+        if: failure()
+        run: |
+          gh release delete buildlog -y --cleanup-tag 2>/dev/null || true
+          tail -c 60000 build.log > buildlog.txt
+          gh release create buildlog buildlog.txt --title "build log" --notes "failed build" --prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Collect APK
         run: mkdir -p out && cp android/app/build/outputs/apk/release/app-release.apk "out/JanManager-v${APP_VERSION_NAME}.apk"
       - uses: softprops/action-gh-release@v2

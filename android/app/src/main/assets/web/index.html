@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JAN Manager</title>
+<style>
+:root{--bg:#0e1116;--card:#171c24;--line:#262d38;--tx:#e8ecf1;--mut:#8b96a5;--acc:#f59e0b;--ok:#34d399;--err:#f87171}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,sans-serif;padding:16px 16px 40px}
+h1{font-size:22px;margin:4px 0 2px}h1 span{color:var(--acc)}.sub{color:var(--mut);margin:0 0 14px;font-size:13px}
+.tabs{display:flex;gap:8px;margin-bottom:12px}.tabs button{flex:1;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--mut);font-weight:600}
+.tabs button.on{background:var(--acc);color:#111;border-color:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+button.b{width:100%;padding:13px;border-radius:10px;border:0;background:var(--acc);color:#111;font-weight:700;font-size:15px;margin-top:8px}
+button.b.s{background:#2a3340;color:var(--tx)}button.b:disabled{opacity:.45}
+label{display:flex;gap:8px;align-items:center;margin-top:10px;color:var(--mut);font-size:14px}
+.log{background:#0a0d12;border-radius:10px;padding:10px;font:12px/1.5 ui-monospace,monospace;color:#aab4c2;max-height:180px;overflow:auto;white-space:pre-wrap;margin-top:10px}
+.ok{color:var(--ok)}.err{color:var(--err)}.mut{color:var(--mut)}pre{white-space:pre-wrap;word-break:break-word;font-size:11px;max-height:200px;overflow:auto;background:#0a0d12;padding:8px;border-radius:8px}
+.hide{display:none}
+</style></head><body>
+<h1>JAN <span>Manager</span></h1><p class="sub">Offline · decompile and compile APKs on this phone</p>
+<div class="tabs"><button id="t1" class="on" onclick="tab(1)">Decompile</button><button id="t2" onclick="tab(2)">Compile</button></div>
+
+<div id="p1">
+ <div class="card"><b>1. Choose an APK</b>
+  <button class="b s" onclick="Jan.pick('apk')">Choose APK…</button><div id="apkInfo" class="mut" style="margin-top:8px">Nothing chosen</div>
+  <label><input type="checkbox" id="java" checked> Also decompile to Java source (slower)</label>
+  <button class="b" id="goD" disabled onclick="goD()">Decompile</button></div>
+ <div id="resD" class="card hide"></div>
+</div>
+
+<div id="p2" class="hide">
+ <div class="card"><b>1. Choose your edited project .zip</b>
+  <div class="mut" style="font-size:13px;margin-top:4px">The zip JAN Manager made (keep its <code>.jan</code> folder). Edit files inside it, then choose it here.</div>
+  <button class="b s" onclick="Jan.pick('zip')">Choose project .zip…</button><div id="zipInfo" class="mut" style="margin-top:8px">Nothing chosen</div>
+  <button class="b" id="goC" disabled onclick="goC()">Compile and sign APK</button></div>
+ <div id="resC" class="card hide"></div>
+</div>
+<div class="log" id="log">Ready.</div>
+<script>
+var busy=false;
+function tab(n){for(var i=1;i<=2;i++){document.getElementById('p'+i).classList.toggle('hide',i!=n);document.getElementById('t'+i).classList.toggle('on',i==n)}}
+function L(s){var l=document.getElementById('log');l.textContent+="\n"+s;l.scrollTop=l.scrollHeight}
+function esc(s){return String(s).replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}
+function goD(){D={};busy=true;goDbtn(true);document.getElementById('resD').className='card hide';document.getElementById('log').textContent='Starting…';Jan.decompile(document.getElementById('java').checked)}
+function goC(){busy=true;document.getElementById('goC').disabled=true;document.getElementById('resC').className='card hide';document.getElementById('log').textContent='Starting…';Jan.compile()}
+function goDbtn(x){document.getElementById('goD').disabled=x}
+var D={};
+window.onJan=function(e){
+ if(e.t=='log')return L(e.line);
+ if(e.t=='picked'){var s=esc(e.name)+' — '+e.mb.toFixed(1)+' MB';
+  if(e.kind=='apk'){document.getElementById('apkInfo').innerHTML=s;goDbtn(false)}else{document.getElementById('zipInfo').innerHTML=s;document.getElementById('goC').disabled=false}
+  return L('Ready: '+e.name)}
+ if(e.t=='stage1'){D.s1=e;render();return L('Project ready in '+e.seconds.toFixed(1)+'s')}
+ if(e.t=='java'){D.java=e;render();return L('Java ready: '+e.classes+' classes')}
+ if(e.t=='javafail'){D.jf=e.message;render();return L('Java failed: '+e.message)}
+ if(e.t=='done'){busy=false;goDbtn(false);return}
+ if(e.t=='compiled'){busy=false;document.getElementById('goC').disabled=false;var c=document.getElementById('resC');c.className='card';
+  c.innerHTML='<b class="ok">APK built and signed</b><div class="mut">'+e.mb.toFixed(1)+' MB · '+e.modified.length+' modified, '+e.added.length+' added, '+e.deleted.length+' deleted</div>'+
+  (e.warnings.length?'<p class="err">'+e.warnings.map(esc).join('<br>')+'</p>':'')+
+  '<button class="b" onclick="Jan.save(\'apk\')">Save APK to Downloads</button><p class="mut" style="font-size:12px">Signed with JAN Manager\'s key, so uninstall the original app first if Android refuses to update it.</p>';return L('Compile finished')}
+ if(e.t=='saved'){L('Saved to '+e.where);return alert('Saved to '+e.where)}
+ if(e.t=='error'){busy=false;goDbtn(false);document.getElementById('goC').disabled=!document.getElementById('zipInfo').textContent.indexOf('Nothing')==0&&false;L('ERROR: '+e.message);return alert(e.message)}
+};
+function render(){var c=document.getElementById('resD');c.className='card';var s=D.s1,h='<b class="ok">Original files ready</b><div class="mut">'+s.files+' files · '+s.mb.toFixed(1)+' MB · '+s.seconds.toFixed(1)+'s</div><button class="b" onclick="Jan.save(\'project\')">Save project .zip to Downloads</button>';
+ if(D.java)h+='<p class="ok">Java: '+D.java.classes+' classes ('+D.java.mb.toFixed(1)+' MB)</p><button class="b" onclick="Jan.save(\'java\')">Save Java source .zip</button>';
+ else if(D.jf)h+='<p class="err">Java failed: '+esc(D.jf)+'</p>';
+ else if(document.getElementById('java').checked)h+='<p class="mut">Decompiling Java…</p>';
+ h+='<details><summary class="mut">AndroidManifest.xml</summary><pre>'+esc(s.manifest)+'</pre></details>';c.innerHTML=h}
+</script></body></html>
