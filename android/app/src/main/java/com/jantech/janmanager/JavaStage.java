@@ -3,6 +3,7 @@ package com.jantech.janmanager;
 import jadx.api.JadxArgs;
 import jadx.api.JadxDecompiler;
 import jadx.api.JavaClass;
+import jadx.api.security.IJadxSecurity;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -38,6 +39,16 @@ public final class JavaStage {
         args.setInputFiles(Collections.singletonList(apk));
         args.setSkipResources(true);
         args.setThreadsCount(2);
+        // JADX's default security helper uses XML parser features Android's parser rejects; use a plain parser instead.
+        args.setSecurity(new IJadxSecurity() {
+            @Override public String verifyAppPackage(String appPackage) { return appPackage; }
+            @Override public org.w3c.dom.Document parseXml(InputStream in) {
+                try {
+                    javax.xml.parsers.DocumentBuilderFactory f = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+                    return f.newDocumentBuilder().parse(in);
+                } catch (Exception e) { throw new RuntimeException("XML parse failed", e); }
+            }
+        });
         int count = 0;
         try (JadxDecompiler jd = new JadxDecompiler(args);
              ZipOutputStream zos = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(outZip), 1 << 16))) {
