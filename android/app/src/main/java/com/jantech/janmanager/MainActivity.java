@@ -158,8 +158,15 @@ public class MainActivity extends Activity {
 
     static String describe(Throwable t) {
         if (t instanceof OutOfMemoryError) return "The phone ran out of memory for this app. Close other apps and try again, or turn off the Java option.";
-        String m = t.getMessage();
-        return (m == null || m.isEmpty()) ? t.getClass().getSimpleName() : m;
+        StringBuilder sb = new StringBuilder();
+        int depth = 0;
+        for (Throwable c = t; c != null && depth < 6; c = c.getCause(), depth++) {
+            sb.append(depth == 0 ? "" : "\nCaused by: ").append(c.getClass().getName());
+            if (c.getMessage() != null) sb.append(": ").append(c.getMessage());
+            StackTraceElement[] st = c.getStackTrace();
+            for (int i = 0; i < Math.min(4, st.length); i++) sb.append("\n  at ").append(st[i]);
+        }
+        return sb.toString();
     }
 
     static void deleteTree(File f) {

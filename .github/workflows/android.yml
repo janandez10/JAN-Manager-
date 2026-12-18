@@ -40,6 +40,16 @@ jobs:
           gh release create buildlog buildlog.txt --title "build log" --notes "failed build" --prerelease
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Dump JADX classes for inspection
+        if: always()
+        run: |
+          J=$(find ~/.gradle -name 'jadx-core-1.5.1.jar' | head -1)
+          echo "$J" > jadx.txt
+          mkdir -p jx && cd jx && unzip -qo "$J" 'jadx/api/security/*' 'jadx/api/JadxArgs*' && for c in $(find jadx/api/security -name '*.class'); do javap -p -c "$c"; done > ../jadx.txt 2>&1 || true
+          cd .. && gh release delete jadxinfo -y --cleanup-tag 2>/dev/null || true
+          gh release create jadxinfo jadx.txt --title jadxinfo --notes x --prerelease || true
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Collect APK
         run: mkdir -p out && cp android/app/build/outputs/apk/release/app-release.apk "out/JanManager-v${APP_VERSION_NAME}.apk"
       - uses: softprops/action-gh-release@v2
