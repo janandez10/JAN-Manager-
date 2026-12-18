@@ -42,7 +42,6 @@ android {
     }
 }
 
-repositories { google(); mavenCentral() }
 
 dependencies {
     implementation 'io.github.skylot:jadx-core:1.5.1'
