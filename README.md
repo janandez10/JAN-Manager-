@@ -27,7 +27,7 @@ JANM_TOKEN=long-random node src/server.js     # needs: unzip, zip, jadx, apksign
 ```
 or `docker build -t jan-manager . && docker run -p 8788:8788 -e JANM_TOKEN=… -e PORT=8788 jan-manager`.
 
-Render: `render.yaml` (Docker, free plan). Env: `JANM_TOKEN`, optional `JANM_MAX_MB` (default 150).
+Render: `render.yaml` (Docker, free plan). Env: `JANM_TOKEN`, optional `JANM_MAX_MB` (default 500).
 
 ## Safety
 Token auth with lockout, zip-slip / absolute-path rejection, upload size cap, one job at a time, files auto-deleted after 1 hour, download links are unguessable 192-bit ids. Only decompile apps you own or have permission to modify.

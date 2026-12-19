@@ -10,7 +10,7 @@ import { compile } from './compile.js';
 import { have } from './tools.js';
 
 const INDEX = fileURLToPath(new URL('../web/index.html', import.meta.url));
-const MAX_BYTES = (Number(process.env.JANM_MAX_MB) || 150) * 1024 * 1024;
+const MAX_BYTES = (Number(process.env.JANM_MAX_MB) || 500) * 1024 * 1024;
 
 export async function createServer({ token, dataDir, signer }) {
   const jobs = makeJobs(dataDir);
