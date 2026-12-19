@@ -44,6 +44,12 @@ public final class Engine {
             throw new IOException("Unsafe path in archive: " + (n.length() > 60 ? n.substring(0, 60) : n));
     }
 
+    static void deleteTree(File f) {
+        File[] k = f.listFiles();
+        if (k != null) for (File c : k) deleteTree(c);
+        f.delete();
+    }
+
     static String hex(byte[] d) { StringBuilder s = new StringBuilder(); for (byte b : d) s.append(String.format("%02x", b)); return s.toString(); }
 
     static String sha(InputStream in) throws Exception {

@@ -169,11 +169,7 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 
-    static void deleteTree(File f) {
-        File[] k = f.listFiles();
-        if (k != null) for (File c : k) deleteTree(c);
-        f.delete();
-    }
+    static void deleteTree(File f) { Engine.deleteTree(f); }
 
     private String saveToDownloads(File src, String name, boolean apk) throws IOException {
         String mime = apk ? "application/vnd.android.package-archive" : "application/zip";

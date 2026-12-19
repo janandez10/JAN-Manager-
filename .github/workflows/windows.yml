@@ -1,0 +1,51 @@
+name: Build Windows app
+
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', 'android/app/src/main/java/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.10.2' }
+      - name: Build jars
+        working-directory: desktop
+        run: gradle --no-daemon copyLibs 2>&1 | tee ../winbuild.log; test ${PIPESTATUS[0]} -eq 0
+      - name: Package app with its own Java (no install needed)
+        working-directory: desktop
+        run: |
+          jpackage --type app-image --name JanManager --input build/libs-all --main-jar janmanager-desktop.jar \
+            --main-class com.jantech.janmanager.DesktopApp --java-options "-XX:MaxRAMPercentage=65" --dest dist
+          7z a -tzip "../JanManager-Windows-v1.0.${{ github.run_number }}.zip" ./dist/JanManager
+      - name: Publish failed build log
+        if: failure()
+        run: |
+          tail -c 60000 winbuild.log > winlog.txt || echo "no log" > winlog.txt
+          gh release delete winlog -y --cleanup-tag 2>/dev/null || true
+          gh release create winlog winlog.txt --title "windows build log" --notes x --prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-v1.0.${{ github.run_number }}
+          name: JAN Manager v1.0.${{ github.run_number }} (Windows)
+          files: JanManager-Windows-*.zip
+          body: |
+            **JAN Manager for Windows (offline).** Unzip, open the `JanManager` folder and run `JanManager.exe`. No Java install needed.

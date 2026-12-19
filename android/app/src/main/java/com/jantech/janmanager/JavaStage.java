@@ -35,7 +35,7 @@ public final class JavaStage {
     public static int run(File apk, String manifest, File outZip, String name, boolean everything, Engine.Log log) throws Exception {
         List<String> prefixes = appPrefixes(manifest);
         File tmp = new File(outZip.getParentFile(), "dex");
-        MainActivity.deleteTree(tmp); tmp.mkdirs();
+        Engine.deleteTree(tmp); tmp.mkdirs();
         // Decompile one classes*.dex at a time so memory is released in between.
         List<File> dexes = new ArrayList<>();
         try (ZipFile zf = new ZipFile(apk)) {
@@ -100,7 +100,7 @@ public final class JavaStage {
                 System.gc();
             }
         }
-        MainActivity.deleteTree(tmp);
+        Engine.deleteTree(tmp);
         if (count == 0) throw new IOException(failed > 0 ? "The phone ran out of memory for this app." : "No app classes found to decompile");
         if (failed > 0) log.log(failed + " class/file(s) could not be decompiled");
         return count;
