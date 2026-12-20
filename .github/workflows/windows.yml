@@ -32,13 +32,16 @@ jobs:
         if: always()
         working-directory: desktop
         run: |
-          ls build/libs-all > ../libs.txt 2>&1 || true
-          D=$(ls build/libs-all/dex-*.jar build/libs-all/dex2jar*.jar 2>/dev/null | head -3)
-          echo "== $D" >> ../libs.txt
-          for j in $D; do jar tf "$j" | head -80 >> ../libs.txt; done
-          J=$(ls build/libs-all/dex-translator*.jar | head -1)
-          for c in $(jar tf "$J" | grep -E 'Dex2jar\.class|Dex2jar\$.*\.class' | head -5); do javap -p -cp "$J" "${c%.class}" >> ../libs.txt 2>&1; done
-          gh release delete libinfo -y --cleanup-tag 2>/dev/null || true
+          set +e +o pipefail
+          ls -la build/libs-all > ../libs.txt 2>&1
+          for j in build/libs-all/*.jar; do
+            if jar tf "$j" | grep -q -E 'd2j|dex2jar'; then
+              echo "=== $j" >> ../libs.txt
+              jar tf "$j" | grep -E 'Dex2jar|DexFileReader|BaksmaliBaseDexExceptionHandler|/dex/Dex2jar|/Main|Cli' | head -40 >> ../libs.txt
+              for c in $(jar tf "$j" | grep -E '/Dex2jar(\$Builder)?\.class$' | head -4); do javap -p -cp "$j" "${c%.class}" >> ../libs.txt 2>&1; done
+            fi
+          done
+          gh release delete libinfo -y --cleanup-tag 2>/dev/null
           gh release create libinfo ../libs.txt --title libinfo --notes x --prerelease
         env:
           GH_TOKEN: ${{ github.token }}
