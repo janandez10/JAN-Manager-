@@ -147,6 +147,20 @@ public class MainActivity extends Activity {
             }).start();
         }
 
+        @JavascriptInterface public void search(String query, boolean cs) {
+            final File src = pickedZip != null ? pickedZip : outProject;
+            if (src == null || !src.exists()) { ev("error", "message", "Decompile an APK or choose a project .zip first, then search it."); return; }
+            if (query == null || query.trim().isEmpty()) { ev("error", "message", "Type something to search for."); return; }
+            new Thread(() -> {
+                try {
+                    java.util.List<Search.Hit> hits = Search.run(src, query.trim(), cs, 300);
+                    org.json.JSONArray arr = new org.json.JSONArray();
+                    for (Search.Hit h : hits) { JSONObject o = new JSONObject(); o.put("f", h.file); o.put("l", h.line); o.put("x", h.text); arr.put(o); }
+                    JSONObject o = new JSONObject(); o.put("t", "found"); o.put("hits", arr); o.put("q", query.trim()); emit(o);
+                } catch (Throwable t) { ev("error", "message", "Search failed: " + describe(t)); }
+            }).start();
+        }
+
         @JavascriptInterface public void installApk() {
             if (outApk == null) return;
             ev("error", "message", "Save the APK, then open it from your Downloads folder to install it.");

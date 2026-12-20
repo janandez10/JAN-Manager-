@@ -40,6 +40,10 @@ public class JavaTest {
         // no fake compiler → warning only
         Engine.Result r2 = Engine.compile(ed, new File(tmp, "w2"), (in, out) -> Files.copy(in.toPath(), out.toPath()), s -> {});
         if (r2.warnings.isEmpty()) throw new AssertionError("warning expected");
+        List<Search.Hit> h = Search.run(ed, "x = 2", true, 50);
+        if (h.size() != 1 || !h.get(0).file.endsWith("Main.java") || h.get(0).line != 1) throw new AssertionError("search " + h.size());
+        if (Search.run(ed, "mAiN.java", false, 50).isEmpty()) throw new AssertionError("case-insensitive / file name search");
+        if (!Search.run(ed, "mAiN.java", true, 50).isEmpty()) throw new AssertionError("case-sensitive");
         System.out.println("JAVA OK");
     }
 }

@@ -27,6 +27,7 @@ public class DesktopApp extends JFrame {
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Decompile", decompilePanel());
         tabs.addTab("Compile", compilePanel());
+        tabs.addTab("Search", searchPanel());
         log.setEditable(false); log.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
         JScrollPane sp = new JScrollPane(log); sp.setPreferredSize(new Dimension(700, 220));
         setLayout(new BorderLayout(8, 8));
@@ -54,6 +55,44 @@ public class DesktopApp extends JFrame {
         p.add(new JLabel("The rebuilt, signed APK is saved next to the project.")); p.add(Box.createVerticalStrut(10));
         goC.addActionListener(e -> compile()); p.add(goC);
         return p;
+    }
+
+    private final JTextField searchSrc = new JTextField(), searchQ = new JTextField();
+    private final JCheckBox searchCase = new JCheckBox("Match case");
+    private final DefaultListModel<String> hits = new DefaultListModel<>();
+
+    private JPanel searchPanel() {
+        JPanel p = new JPanel(new BorderLayout(8, 8)); p.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
+        JPanel top = new JPanel(); top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
+        JButton pick = new JButton("Choose folder or .zip…");
+        pick.addActionListener(e -> { File f = choose(true, "Project .zip", "zip"); if (f != null) searchSrc.setText(f.getAbsolutePath()); });
+        top.add(new JLabel("Project to search (the folder JAN Manager made, or its .zip) — Java, manifest, assets and file names")); top.add(row(searchSrc, pick)); top.add(Box.createVerticalStrut(6));
+        JButton go = new JButton("Search");
+        go.addActionListener(e -> doSearch());
+        searchQ.addActionListener(e -> doSearch());
+        top.add(new JLabel("Search for")); top.add(row(searchQ, go)); top.add(searchCase);
+        p.add(top, BorderLayout.NORTH);
+        JList<String> list = new JList<>(hits); list.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        p.add(new JScrollPane(list), BorderLayout.CENTER);
+        return p;
+    }
+
+    private void doSearch() {
+        String src = searchSrc.getText().trim(), q = searchQ.getText().trim();
+        if (src.isEmpty() || !new File(src).exists()) { JOptionPane.showMessageDialog(this, "Choose a project folder or .zip first."); return; }
+        if (q.isEmpty()) return;
+        hits.clear(); hits.addElement("Searching…");
+        final boolean cs = searchCase.isSelected();
+        new Thread(() -> {
+            try {
+                java.util.List<Search.Hit> r = Search.run(new File(src), q, cs, 500);
+                SwingUtilities.invokeLater(() -> {
+                    hits.clear();
+                    hits.addElement(r.size() + (r.size() >= 500 ? "+" : "") + " result(s) for \"" + q + "\"");
+                    for (Search.Hit h : r) hits.addElement(h.file + (h.line > 0 ? ":" + h.line : "") + "   " + h.text);
+                });
+            } catch (Throwable t) { SwingUtilities.invokeLater(() -> { hits.clear(); hits.addElement("Search failed: " + t); }); }
+        }).start();
     }
 
     private File choose(boolean dirsToo, String desc, String ext) {

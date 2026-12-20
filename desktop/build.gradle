@@ -9,7 +9,7 @@ sourceSets.main.java {
     // the engine is shared with the Android app
     srcDir '../android/app/src/main/java'
     include 'com/jantech/janmanager/Axml.java', 'com/jantech/janmanager/Engine.java', 'com/jantech/janmanager/JavaStage.java', 'com/jantech/janmanager/JavaPatch.java',
-            'com/jantech/janmanager/DesktopApp.java', 'com/jantech/janmanager/DesktopSign.java', 'com/jantech/janmanager/E2E.java'
+            'com/jantech/janmanager/DesktopApp.java', 'com/jantech/janmanager/DesktopSign.java', 'com/jantech/janmanager/E2E.java', 'com/jantech/janmanager/Search.java'
 }
 
 dependencies {
