@@ -25,26 +25,13 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.10.2' }
+      - name: Bundle android.jar (for Java recompile)
+        run: |
+          J=$(find "$ANDROID_HOME/platforms" -name android.jar | sort | tail -1)
+          echo "using $J"; mkdir -p desktop/src/main/resources; cp "$J" desktop/src/main/resources/android.jar
       - name: Build jars
         working-directory: desktop
         run: gradle --no-daemon copyLibs 2>&1 | tee ../winbuild.log; test ${PIPESTATUS[0]} -eq 0
-      - name: Inspect recompile libraries
-        if: always()
-        working-directory: desktop
-        run: |
-          set +e +o pipefail
-          ls -la build/libs-all > ../libs.txt 2>&1
-          for j in build/libs-all/*.jar; do
-            if jar tf "$j" | grep -q -E 'd2j|dex2jar'; then
-              echo "=== $j" >> ../libs.txt
-              jar tf "$j" | grep -E 'Dex2jar|DexFileReader|BaksmaliBaseDexExceptionHandler|/dex/Dex2jar|/Main|Cli' | head -40 >> ../libs.txt
-              for c in $(jar tf "$j" | grep -E '/Dex2jar(\$Builder)?\.class$' | head -4); do javap -p -cp "$j" "${c%.class}" >> ../libs.txt 2>&1; done
-            fi
-          done
-          gh release delete libinfo -y --cleanup-tag 2>/dev/null
-          gh release create libinfo ../libs.txt --title libinfo --notes x --prerelease
-        env:
-          GH_TOKEN: ${{ github.token }}
       - name: Package app with its own Java (no install needed)
         working-directory: desktop
         run: |

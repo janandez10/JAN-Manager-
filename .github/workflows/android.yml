@@ -25,6 +25,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
+      - name: Bundle android.jar (for on-phone Java recompile)
+        run: |
+          J=$(find "$ANDROID_HOME/platforms" -name android.jar | sort | tail -1)
+          echo "using $J"; cp "$J" android/app/src/main/assets/android.jar
       - name: Build release APK
         working-directory: android
         run: |

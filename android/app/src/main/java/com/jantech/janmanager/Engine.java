@@ -19,6 +19,10 @@ public final class Engine {
 
     public interface Log { void log(String line); }
     public interface Signer { void sign(File in, File out) throws Exception; }
+    /** Recompiles edited .java files into dex files that are placed in front of the original code. */
+    public interface JavaCompiler {
+        List<File> compile(File originalApk, File srcRoot, List<String> changedRel, File workDir, int minSdk, Log log) throws Exception;
+    }
 
     public static final class Result {
         public File file;
@@ -26,7 +30,7 @@ public final class Engine {
         public String manifest;
         public int files;
         public final List<String> warnings = new ArrayList<>();
-        public final List<String> modified = new ArrayList<>(), added = new ArrayList<>(), deleted = new ArrayList<>();
+        public final List<String> modified = new ArrayList<>(), added = new ArrayList<>(), deleted = new ArrayList<>(), javaChanged = new ArrayList<>();
     }
 
     /** Entries that are not copied as plain files: signatures, compiled code and compiled resources. */
@@ -48,6 +52,15 @@ public final class Engine {
         File[] k = f.listFiles();
         if (k != null) for (File c : k) deleteTree(c);
         f.delete();
+    }
+
+    /** Readable manifest of an APK. */
+    public static String manifestOf(File apk) throws Exception {
+        try (ZipFile zf = new ZipFile(apk)) {
+            ZipEntry me = zf.getEntry("AndroidManifest.xml");
+            if (me == null) throw new IOException("No AndroidManifest.xml — this is not an Android app");
+            return Axml.decode(readAll(zf.getInputStream(me)));
+        }
     }
 
     static String hex(byte[] d) { StringBuilder s = new StringBuilder(); for (byte b : d) s.append(String.format("%02x", b)); return s.toString(); }
@@ -80,7 +93,10 @@ public final class Engine {
 
     // ───────────────────────── decompile ─────────────────────────
 
-    public static Result decompile(File apk, File outZip, String name, Log log) throws Exception {
+    public static Result decompile(File apk, File outZip, String name, Log log) throws Exception { return decompile(apk, outZip, name, log, null); }
+
+    /** javaZip (optional): the decompiled Java, merged into the project as java/ so edits to it can be recompiled. */
+    public static Result decompile(File apk, File outZip, String name, Log log, File javaZip) throws Exception {
         name = safeName(name);
         Result r = new Result(); r.name = name; r.file = outZip;
         try (ZipFile zf = new ZipFile(apk)) {
@@ -108,6 +124,21 @@ public final class Engine {
                     if (++done % 200 == 0) log.log("  " + done + " / " + total);
                 }
                 r.files = total;
+                if (javaZip != null && javaZip.exists()) {
+                    log.log("Adding Java source to the project…");
+                    try (ZipFile jz = new ZipFile(javaZip)) {
+                        for (ZipEntry e : new ArrayList<ZipEntry>(Collections.list(jz.entries()))) {
+                            if (e.isDirectory()) continue;
+                            String en = e.getName();
+                            String rel = en.substring(en.indexOf('/') + 1);
+                            if (!rel.startsWith("java/")) continue;
+                            checkName(rel);
+                            zos.putNextEntry(new ZipEntry(name + "/" + rel));
+                            try (InputStream in = jz.getInputStream(e)) { meta.append("J\t").append(copyHash(in, zos)).append('\t').append(rel).append('\n'); }
+                            zos.closeEntry();
+                        }
+                    }
+                }
                 log.log("Saving original APK for compile…");
                 zos.setLevel(0);
                 zos.putNextEntry(new ZipEntry(name + "/.jan/original.apk"));
@@ -117,7 +148,7 @@ public final class Engine {
                 put(zos, name + "/.jan/meta.txt", meta.toString().getBytes(StandardCharsets.UTF_8));
                 put(zos, name + "/README.txt", ("Decompiled by JAN Manager\n\nAndroidManifest.xml  readable manifest (edits are NOT applied when compiling yet)\n" +
                         "assets/, lib/, …     original files; edit/add/delete them freely, then Compile\n.jan/                keep this folder — Compile needs it\n" +
-                        "Java source is a separate export (<name>-java.zip).\n").getBytes(StandardCharsets.UTF_8));
+                        "java/                decompiled Java source — edit a .java file and Compile rebuilds it into the APK\n").getBytes(StandardCharsets.UTF_8));
             }
         }
         return r;
@@ -129,7 +160,9 @@ public final class Engine {
 
     // ───────────────────────── compile ─────────────────────────
 
-    public static Result compile(File projectZip, File workDir, Signer signer, Log log) throws Exception {
+    public static Result compile(File projectZip, File workDir, Signer signer, Log log) throws Exception { return compile(projectZip, workDir, signer, log, null); }
+
+    public static Result compile(File projectZip, File workDir, Signer signer, Log log, JavaCompiler jc) throws Exception {
         workDir.mkdirs();
         Result r = new Result();
         try (ZipFile pz = new ZipFile(projectZip)) {
@@ -141,7 +174,7 @@ public final class Engine {
             origE = pz.getEntry(root + ".jan/original.apk");
             if (origE == null) throw new IOException("The .jan/original.apk file is missing.");
 
-            Map<String, String> files = new HashMap<>(); Map<String, String> gen = new HashMap<>();
+            Map<String, String> files = new HashMap<>(); Map<String, String> gen = new HashMap<>(); Map<String, String> jfiles = new HashMap<>();
             String name = "app";
             for (String line : new String(readAll(pz.getInputStream(metaE)), StandardCharsets.UTF_8).split("\n")) {
                 String[] p = line.split("\t", 3);
@@ -149,6 +182,7 @@ public final class Engine {
                 if (p[0].equals("name")) name = safeName(p[1]);
                 else if (p.length == 3 && p[0].equals("F")) files.put(p[2], p[1]);
                 else if (p.length == 3 && p[0].equals("G")) gen.put(p[2], p[1]);
+                else if (p.length == 3 && p[0].equals("J")) jfiles.put(p[2], p[1]);
             }
             r.name = name;
 
@@ -169,7 +203,17 @@ public final class Engine {
                     String h; try (InputStream in = pz.getInputStream(e)) { h = sha(in); }
                     manifestEdited = !h.equals(gen.get("AndroidManifest.xml")); continue;
                 }
-                if (rel.startsWith("java/")) { javaPresent = true; continue; }
+                if (rel.startsWith("java/")) {
+                    javaPresent = true;
+                    if (!rel.endsWith(".java")) continue;
+                    String h; try (InputStream in = pz.getInputStream(e)) { h = sha(in); }
+                    String old = jfiles.get(rel);
+                    if (jfiles.isEmpty() || (old != null && old.equals(h))) continue;
+                    File sf = new File(workDir, "jsrc/" + rel); sf.getParentFile().mkdirs();
+                    try (InputStream in = pz.getInputStream(e); OutputStream out = new BufferedOutputStream(new FileOutputStream(sf))) { byte[] b = new byte[1 << 16]; int k; while ((k = in.read(b)) > 0) out.write(b, 0, k); }
+                    r.javaChanged.add(rel);
+                    continue;
+                }
                 String h; try (InputStream in = pz.getInputStream(e)) { h = sha(in); }
                 seen.add(rel);
                 String old = files.get(rel);
@@ -181,12 +225,25 @@ public final class Engine {
             }
             for (String f : files.keySet()) if (!seen.contains(f)) r.deleted.add(f);
             if (manifestEdited) r.warnings.add("AndroidManifest.xml was edited, but manifest edits are not compiled yet — the original manifest is kept.");
-            if (javaPresent) r.warnings.add("Java files are not recompiled yet — the original code is kept. Edit assets/web files instead.");
+            List<File> newDex = new ArrayList<>();
+            if (!r.javaChanged.isEmpty()) {
+                if (jc == null) r.warnings.add("Java files were edited, but this build cannot recompile Java — the original code is kept.");
+                else {
+                    log.log("Recompiling " + r.javaChanged.size() + " Java file(s)…");
+                    int minSdk = 24;
+                    try (ZipFile oz = new ZipFile(original)) {
+                        ZipEntry me = oz.getEntry("AndroidManifest.xml");
+                        java.util.regex.Matcher mm = java.util.regex.Pattern.compile("minSdkVersion=\"(\\d+)\"").matcher(Axml.decode(readAll(oz.getInputStream(me))));
+                        if (mm.find()) minSdk = Math.max(21, Integer.parseInt(mm.group(1)));
+                    } catch (Exception ignored) {}
+                    newDex = jc.compile(original, new File(workDir, "jsrc"), r.javaChanged, new File(workDir, "jc"), minSdk, log);
+                }
+            } else if (javaPresent && jfiles.isEmpty()) r.warnings.add("This project has no Java baseline, so Java edits cannot be detected. Decompile again with the Java option ticked.");
             log.log("Changes: " + r.modified.size() + " modified, " + r.added.size() + " added, " + r.deleted.size() + " deleted");
 
             File aligned = new File(workDir, "aligned.apk");
             log.log("Rebuilding APK…");
-            rewrite(original, aligned, new HashSet<>(r.deleted), replace);
+            rewrite(original, aligned, new HashSet<>(r.deleted), replace, newDex);
             File out = new File(workDir, name + "-rebuilt.apk");
             log.log("Signing…");
             signer.sign(aligned, out);
@@ -216,17 +273,24 @@ public final class Engine {
         return x;
     }
 
-    static void rewrite(File original, File out, Set<String> deleted, Map<String, File> replace) throws Exception {
+    static void rewrite(File original, File out, Set<String> deleted, Map<String, File> replace, List<File> newDex) throws Exception {
         try (ZipFile zf = new ZipFile(original);
              CountingOut co = new CountingOut(new BufferedOutputStream(new FileOutputStream(out), 1 << 16));
              ZipOutputStream zos = new ZipOutputStream(co)) {
             Set<String> written = new HashSet<>();
+            int k = newDex.size();
+            for (int i = 0; i < k; i++) addFile(zos, co, i == 0 ? "classes.dex" : "classes" + (i + 1) + ".dex", newDex.get(i));
             for (Enumeration<? extends ZipEntry> en = zf.entries(); en.hasMoreElements();) {
                 ZipEntry e = en.nextElement(); String n = e.getName();
                 if (e.isDirectory() || isSignature(n) || deleted.contains(n)) continue;
                 File rep = replace.get(n);
                 if (rep != null) addFile(zos, co, n, rep);
-                else copyEntry(zf, e, zos, co);
+                else {
+                    String nn = n;
+                    java.util.regex.Matcher dm = java.util.regex.Pattern.compile("classes(\\d*)\\.dex").matcher(n);
+                    if (k > 0 && dm.matches()) nn = "classes" + ((dm.group(1).isEmpty() ? 1 : Integer.parseInt(dm.group(1))) + k) + ".dex";
+                    copyEntry(zf, e, zos, co, nn);
+                }
                 written.add(n);
             }
             for (Map.Entry<String, File> r : replace.entrySet()) if (!written.contains(r.getKey())) addFile(zos, co, r.getKey(), r.getValue());
@@ -235,8 +299,7 @@ public final class Engine {
 
     static int alignFor(String n) { return n.endsWith(".so") ? 16384 : 4; }
 
-    static void copyEntry(ZipFile zf, ZipEntry e, ZipOutputStream zos, CountingOut co) throws IOException {
-        String n = e.getName();
+    static void copyEntry(ZipFile zf, ZipEntry e, ZipOutputStream zos, CountingOut co, String n) throws IOException {
         ZipEntry ne = new ZipEntry(n);
         if (e.getMethod() == ZipEntry.STORED) {
             ne.setMethod(ZipEntry.STORED); ne.setSize(e.getSize()); ne.setCompressedSize(e.getSize()); ne.setCrc(e.getCrc());

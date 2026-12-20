@@ -41,7 +41,7 @@ public class DesktopApp extends JFrame {
         JButton pick = new JButton("Choose APK…");
         pick.addActionListener(e -> { File f = choose(false, "APK files", "apk"); if (f != null) apkField.setText(f.getAbsolutePath()); });
         p.add(new JLabel("1. APK to decompile")); p.add(row(apkField, pick)); p.add(Box.createVerticalStrut(8)); p.add(java); p.add(Box.createVerticalStrut(8));
-        p.add(new JLabel("Results are saved next to the APK: folder <name>/ (original files + manifest), <name>-project.zip, and <name>-java/ (Java source).")); p.add(Box.createVerticalStrut(10));
+        p.add(new JLabel("Results are saved next to the APK: folder <name>/ (original files + manifest), and <name>-project.zip. Java source (if ticked) is in the java/ folder of the project: edit a .java file and Compile rebuilds it.")); p.add(Box.createVerticalStrut(10));
         goD.addActionListener(e -> decompile()); p.add(goD);
         return p;
     }
@@ -78,19 +78,18 @@ public class DesktopApp extends JFrame {
                 String name = Engine.safeName(apk.getName());
                 File zip = new File(dir, name + "-project.zip");
                 long t0 = System.currentTimeMillis();
-                Engine.Result r = Engine.decompile(apk, zip, name, this::say);
+                File jz = null; int jn = 0;
+                if (withJava) {
+                    try {
+                        jz = new File(dir, name + "-java-tmp.zip");
+                        jn = JavaStage.run(apk, Engine.manifestOf(apk), jz, name, false, this::say);
+                    } catch (Throwable t) { say("Java failed: " + t); if (jz != null) jz.delete(); jz = null; }
+                }
+                Engine.Result r = Engine.decompile(apk, zip, name, this::say, jz);
+                if (jz != null) { say("Java ready: " + jn + " classes (in the java/ folder of the project)"); jz.delete(); }
                 say("Extracting folders…");
                 unzip(zip, dir);
                 say("Original files ready in " + new File(dir, r.name).getAbsolutePath() + " (" + (System.currentTimeMillis() - t0) / 1000.0 + "s)");
-                if (withJava) {
-                    try {
-                        File jz = new File(dir, name + "-java-tmp.zip");
-                        int n = JavaStage.run(apk, r.manifest, jz, r.name, false, this::say);
-                        File jdir = new File(dir, name + "-java"); Engine.deleteTree(jdir);
-                        unzip(jz, jdir); jz.delete();
-                        say("Java ready: " + n + " classes in " + jdir.getAbsolutePath());
-                    } catch (Throwable t) { say("Java failed: " + t); }
-                }
                 say("Done.");
                 SwingUtilities.invokeLater(() -> { try { Desktop.getDesktop().open(dir); } catch (Throwable ignored) {} });
             } catch (Throwable t) { say("ERROR: " + t); }
@@ -114,7 +113,7 @@ public class DesktopApp extends JFrame {
                     zipFolder(proj, tmpZip);
                 }
                 File work = Files.createTempDirectory("janwork").toFile();
-                Engine.Result r = Engine.compile(zip, work, new DesktopSign(), this::say);
+                Engine.Result r = Engine.compile(zip, work, new DesktopSign(), this::say, javaCompiler());
                 File outDir = (proj.isDirectory() ? proj.getParentFile() : proj.getParentFile());
                 File dest = new File(outDir != null ? outDir : new File("."), r.name + "-rebuilt.apk");
                 Files.copy(r.file.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING);
@@ -126,6 +125,16 @@ public class DesktopApp extends JFrame {
             } catch (Throwable t) { say("ERROR: " + t); }
             finally { if (tmpZip != null) tmpZip.delete(); setBusy(false); }
         }, "compile", 64L * 1024 * 1024).start();
+    }
+
+    private static Engine.JavaCompiler javaCompiler() {
+        try {
+            File jar = new File(System.getProperty("java.io.tmpdir"), "janmanager-android.jar");
+            if (!jar.exists() || jar.length() < 1000000) {
+                try (InputStream in = DesktopApp.class.getResourceAsStream("/android.jar")) { if (in == null) return null; Files.copy(in, jar.toPath(), StandardCopyOption.REPLACE_EXISTING); }
+            }
+            return new JavaPatch(jar);
+        } catch (Throwable t) { return null; }
     }
 
     static void unzip(File zip, File dest) throws IOException {

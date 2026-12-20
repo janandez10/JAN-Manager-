@@ -8,7 +8,7 @@ sourceSets.main.java {
     srcDir 'src/main/java'
     // the engine is shared with the Android app
     srcDir '../android/app/src/main/java'
-    include 'com/jantech/janmanager/Axml.java', 'com/jantech/janmanager/Engine.java', 'com/jantech/janmanager/JavaStage.java',
+    include 'com/jantech/janmanager/Axml.java', 'com/jantech/janmanager/Engine.java', 'com/jantech/janmanager/JavaStage.java', 'com/jantech/janmanager/JavaPatch.java',
             'com/jantech/janmanager/DesktopApp.java', 'com/jantech/janmanager/DesktopSign.java'
 }
 
@@ -19,7 +19,7 @@ dependencies {
     implementation 'org.slf4j:slf4j-nop:2.0.16'
     implementation 'org.eclipse.jdt:ecj:3.38.0'
     implementation 'com.android.tools:r8:8.7.18'
-    implementation 'de.femtopedia.dex2jar:dex-translator:2.4.+'
+    implementation 'de.femtopedia.dex2jar:dex-translator:2.4.39'
 }
 
 application { mainClass = 'com.jantech.janmanager.DesktopApp' }

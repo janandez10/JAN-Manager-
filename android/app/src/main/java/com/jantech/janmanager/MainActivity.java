@@ -86,22 +86,26 @@ public class MainActivity extends Activity {
                 try {
                     outProject = files("project.zip"); outJava = null;
                     long t0 = System.currentTimeMillis();
-                    Engine.Result r = Engine.decompile(apk, outProject, name, MainActivity.this::log);
+                    String nm = Engine.safeName(name);
+                    File jz = null; int jn = 0;
+                    if (withJava) {
+                        try {
+                            String mf = Engine.manifestOf(apk);
+                            jz = files("java.zip");
+                            jn = JavaStage.run(apk, mf, jz, nm, false, MainActivity.this::log);
+                            outJava = jz;
+                        } catch (Throwable t) {
+                            jz = null; outJava = null;
+                            ev("javafail", "message", describe(t));
+                        }
+                    }
+                    Engine.Result r = Engine.decompile(apk, outProject, name, MainActivity.this::log, jz);
                     manifestText = r.manifest;
                     JSONObject o = new JSONObject();
                     o.put("t", "stage1"); o.put("name", r.name); o.put("files", r.files); o.put("mb", outProject.length() / 1048576.0);
                     o.put("seconds", (System.currentTimeMillis() - t0) / 1000.0); o.put("manifest", r.manifest.length() > 6000 ? r.manifest.substring(0, 6000) + "\n…" : r.manifest);
                     emit(o);
-                    if (withJava) {
-                        try {
-                            outJava = files("java.zip");
-                            int n = JavaStage.run(apk, r.manifest, outJava, r.name, false, MainActivity.this::log);
-                            JSONObject j = new JSONObject(); j.put("t", "java"); j.put("classes", n); j.put("mb", outJava.length() / 1048576.0); emit(j);
-                        } catch (Throwable t) {
-                            outJava = null;
-                            ev("javafail", "message", describe(t));
-                        }
-                    }
+                    if (jz != null) { JSONObject j = new JSONObject(); j.put("t", "java"); j.put("classes", jn); j.put("mb", jz.length() / 1048576.0); emit(j); }
                     ev("done", null, null);
                 } catch (Throwable t) {
                     ev("error", "message", describe(t));
@@ -116,7 +120,7 @@ public class MainActivity extends Activity {
             new Thread(null, () -> {
                 try {
                     File work = files("work"); deleteTree(work);
-                    Engine.Result r = Engine.compile(zip, work, new ApkSign(MainActivity.this), MainActivity.this::log);
+                    Engine.Result r = Engine.compile(zip, work, new ApkSign(MainActivity.this), MainActivity.this::log, javaCompiler());
                     outApk = r.file;
                     JSONObject o = new JSONObject();
                     o.put("t", "compiled"); o.put("name", r.name); o.put("mb", r.file.length() / 1048576.0);
@@ -147,6 +151,16 @@ public class MainActivity extends Activity {
             if (outApk == null) return;
             ev("error", "message", "Save the APK, then open it from your Downloads folder to install it.");
         }
+    }
+
+    private Engine.JavaCompiler javaCompiler() {
+        try {
+            File jar = new File(getFilesDir(), "android.jar");
+            if (!jar.exists() || jar.length() < 1000000) {
+                try (InputStream in = getAssets().open("android.jar"); OutputStream out = new FileOutputStream(jar)) { copy(in, out); }
+            }
+            return new JavaPatch(jar);
+        } catch (Throwable t) { return null; }
     }
 
     private String pickedZipName() { return pickedName; }

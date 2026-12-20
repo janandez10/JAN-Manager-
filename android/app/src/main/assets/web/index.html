@@ -20,14 +20,14 @@ label{display:flex;gap:8px;align-items:center;margin-top:10px;color:var(--mut);f
 <div id="p1">
  <div class="card"><b>1. Choose an APK</b>
   <button class="b s" onclick="Jan.pick('apk')">Choose APK…</button><div id="apkInfo" class="mut" style="margin-top:8px">Nothing chosen</div>
-  <label><input type="checkbox" id="java" checked> Also decompile to Java source (slower)</label>
+  <label><input type="checkbox" id="java" checked> Also decompile to Java source (editable, slower)</label>
   <button class="b" id="goD" disabled onclick="goD()">Decompile</button></div>
  <div id="resD" class="card hide"></div>
 </div>
 
 <div id="p2" class="hide">
  <div class="card"><b>1. Choose your edited project .zip</b>
-  <div class="mut" style="font-size:13px;margin-top:4px">The zip JAN Manager made (keep its <code>.jan</code> folder). Edit files inside it, then choose it here.</div>
+  <div class="mut" style="font-size:13px;margin-top:4px">The zip JAN Manager made (keep its <code>.jan</code> folder). Edit files inside it (assets, libs, or .java files in java/), then choose it here.</div>
   <button class="b s" onclick="Jan.pick('zip')">Choose project .zip…</button><div id="zipInfo" class="mut" style="margin-top:8px">Nothing chosen</div>
   <button class="b" id="goC" disabled onclick="goC()">Compile and sign APK</button></div>
  <div id="resC" class="card hide"></div>
