@@ -32,6 +32,20 @@ jobs:
       - name: Build jars
         working-directory: desktop
         run: gradle --no-daemon copyLibs 2>&1 | tee ../winbuild.log; test ${PIPESTATUS[0]} -eq 0
+      - name: End-to-end test on the Ludo APK (Java recompile)
+        if: always()
+        working-directory: desktop
+        run: |
+          set +e
+          gh release download -R janandez10/filo-app --pattern '*.apk' --dir e2e 2>&1 | tail -2
+          APK=$(ls e2e/*.apk | head -1)
+          CP="build/libs-all/*"
+          java -Xmx3g -cp "$CP" com.jantech.janmanager.E2E "$APK" src/main/resources/android.jar > ../e2e.txt 2>&1
+          echo "exit=$?" >> ../e2e.txt
+          gh release delete e2e -y --cleanup-tag 2>/dev/null
+          gh release create e2e ../e2e.txt --title e2e --notes x --prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Package app with its own Java (no install needed)
         working-directory: desktop
         run: |
